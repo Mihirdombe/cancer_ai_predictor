@@ -251,9 +251,14 @@ def patient_to_macrostate(patient):
 # CLINICAL CONTEXT
 # ============================================================
 
-def clinical_only_score(age, family_history, breast_pain, nipple_changes):
-    # No validated clinical-only model or population prevalence is available.
-    return {"mode": "clinical", "probability": None}
+# US female breast cancer incidence, 2000–2023, SEER-based study.
+# https://pmc.ncbi.nlm.nih.gov/articles/PMC13379643/
+INCIDENCE = {20:1.6,25:9.6,30:28.7,35:62.7,40:125.9,45:192.6,50:231.1,55:273.4,60:342.0,65:415.4,70:449.7,75:456.3,80:429.6,85:387.4,90:310.8}
+
+def clinical_only_score(age, sex):
+    group = min(90, int(age)//5*5)
+    rate = INCIDENCE.get(group) if sex == "Female" else None
+    return {"mode": "clinical", "probability": None if rate is None else -math.expm1(-rate/100000)}
 
 
 def detect_with_fna(
@@ -345,7 +350,7 @@ def detect_with_fna(
 with detection_tab:
 
     st.subheader("Patient Data")
-    st.caption("Breast FNA research model, not a blood test. Clinical context is recorded but not used in scoring.")
+    st.caption("Breast FNA research model, not a blood test. Clinical-only mode displays age-specific population incidence; FNA scoring is separate.")
 
     profile = st.radio(
         "Example",
@@ -538,12 +543,7 @@ with detection_tab:
 
         else:
 
-            result = clinical_only_score(
-                age,
-                family_history,
-                breast_pain,
-                nipple_changes
-            )
+            result = clinical_only_score(age, sex)
 
         st.session_state[
             "detection_result"
@@ -567,7 +567,12 @@ with detection_tab:
         st.divider()
 
         if result["mode"] == "clinical":
-            st.info("No validated clinical-only probability is available. Age and symptoms alone cannot establish or exclude cancer.")
+            if probability is None:
+                st.info("No matching incidence estimate in this reference dataset.")
+            else:
+                st.metric("Population reference: annual breast cancer incidence", f"{probability * 100:.4f}%")
+                st.caption("Approximate one-year incidence for US women in the matching age group (SEER 2000–2023). Not the probability of currently having cancer or a personalized estimate. Symptoms and family history are not incorporated.")
+                st.markdown("[Source: SEER-based incidence study](https://pmc.ncbi.nlm.nih.gov/articles/PMC13379643/)")
         else:
             st.metric("Uncalibrated FNA model score", f"{probability * 100:.2f}%")
             st.progress(float(probability))
