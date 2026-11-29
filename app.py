@@ -255,10 +255,16 @@ def patient_to_macrostate(patient):
 # https://pmc.ncbi.nlm.nih.gov/articles/PMC13379643/
 INCIDENCE = {20:1.6,25:9.6,30:28.7,35:62.7,40:125.9,45:192.6,50:231.1,55:273.4,60:342.0,65:415.4,70:449.7,75:456.3,80:429.6,85:387.4,90:310.8}
 
-def clinical_only_score(age, sex):
+def clinical_only_score(age, sex, family_history, breast_pain, nipple_changes):
     group = min(90, int(age)//5*5)
     rate = INCIDENCE.get(group) if sex == "Female" else None
-    return {"mode": "clinical", "probability": None if rate is None else -math.expm1(-rate/100000)}
+    # Illustrative scenario multipliers, NOT validated joint risk coefficients.
+    multiplier = (2.0 if family_history == "Yes" else 1.0)
+    multiplier *= (4.2 if breast_pain == "Yes" else 1.0)
+    multiplier *= (2.0 if nipple_changes == "Yes" else 1.0)
+    baseline = None if rate is None else -math.expm1(-rate/100000)
+    score = None if baseline is None else sigmoid(math.log(baseline/(1-baseline)) + math.log(multiplier))
+    return {"mode": "clinical", "probability": score, "baseline": baseline, "multiplier": multiplier}
 
 
 def detect_with_fna(
@@ -350,7 +356,7 @@ def detect_with_fna(
 with detection_tab:
 
     st.subheader("Patient Data")
-    st.caption("Breast FNA research model, not a blood test. Clinical-only mode displays age-specific population incidence; FNA scoring is separate.")
+    st.caption("Breast FNA research model, not a blood test. Clinical-only mode is an illustrative scenario model; FNA scoring is separate.")
 
     profile = st.radio(
         "Example",
@@ -441,40 +447,6 @@ with detection_tab:
             ),
             key=f"nipple_{profile}"
         )
-
-    with st.expander("Specific clinical findings (research evidence)", expanded=True):
-        lump = st.checkbox("Breast lump", key=f"lump_{profile}")
-        discharge = st.checkbox("Nipple discharge", key=f"discharge_{profile}")
-        retraction = st.checkbox("Nipple retraction", key=f"retraction_{profile}")
-        st.caption("Published associations apply to women aged 40+ consulting UK primary care. They are not individual probabilities.")
-
-    st.subheader("Clinical evidence")
-    findings = []
-    if family_history == "Yes":
-        findings.append(("Family history", "Risk factor; magnitude depends on relatives and age"))
-    if breast_pain == "Yes":
-        findings.append(("Breast pain", "4.2 odds ratio (95% CI 3.0–6.0)"))
-    if nipple_changes == "Yes":
-        findings.append(("Nipple / skin changes", "Specify type; no single applicable odds ratio"))
-    if lump:
-        findings.append(("Breast lump", "110 odds ratio (95% CI 88–150)"))
-    if discharge:
-        findings.append(("Nipple discharge", "19 odds ratio (95% CI 8.6–41)"))
-    if retraction:
-        findings.append(("Nipple retraction", "26 odds ratio (95% CI 10–64)"))
-    st.metric("Reported clinical findings (count, not risk)", len(findings))
-    if findings:
-        st.table(pd.DataFrame(findings, columns=["Finding", "Published association / context"]))
-        if sex != "Female" or age < 40:
-            st.info("The symptom study does not cover this demographic.")
-        if breast_pain == "Yes" and sex == "Female" and age >= 40:
-            ppv = 0.17 if age < 50 else 0.8 if age < 60 else 1.2 if age < 70 else 2.8
-            st.metric("Published breast-pain PPV (age group)", f"{ppv:g}%")
-            st.caption("Historical UK primary-care estimate for this symptom, not a combined or personalized probability.")
-        st.caption("Associations are not multiplied: symptoms may be dependent and incidence is not diagnostic prevalence.")
-    else:
-        st.caption("No listed findings selected; this does not exclude cancer.")
-    st.markdown("[Clinical evidence: Walker et al. (2014)](https://pmc.ncbi.nlm.nih.gov/articles/PMC4240152/)")
 
     # --------------------------------------------------------
     # OPTIONAL FNA
@@ -577,7 +549,7 @@ with detection_tab:
 
         else:
 
-            result = clinical_only_score(age, sex)
+            result = clinical_only_score(age, sex, family_history, breast_pain, nipple_changes)
 
         st.session_state[
             "detection_result"
@@ -588,11 +560,9 @@ with detection_tab:
     # DETECTION RESULTS
     # --------------------------------------------------------
 
-    if "detection_result" in st.session_state and st.session_state.get("detection_inputs") == detection_inputs:
+    if not use_fna or ("detection_result" in st.session_state and st.session_state.get("detection_inputs") == detection_inputs):
 
-        result = st.session_state[
-            "detection_result"
-        ]
+        result = clinical_only_score(age, sex, family_history, breast_pain, nipple_changes) if not use_fna else st.session_state["detection_result"]
 
         probability = result[
             "probability"
@@ -604,9 +574,9 @@ with detection_tab:
             if probability is None:
                 st.info("No matching incidence estimate in this reference dataset.")
             else:
-                st.metric("Population reference: annual breast cancer incidence", f"{probability * 100:.4f}%")
-                st.caption("Approximate one-year incidence for US women in the matching age group (SEER 2000–2023). Not the probability of currently having cancer or a personalized estimate. Clinical findings are shown separately above; no validated combined diagnostic probability is available.")
-                st.markdown("[Source: SEER-based incidence study](https://pmc.ncbi.nlm.nih.gov/articles/PMC13379643/)")
+                st.metric("Illustrative clinical model score", f"{probability * 100:.4f}%")
+                st.caption(f"Population annual incidence reference: {result['baseline'] * 100:.4f}%. Scenario odds multiplier: {result['multiplier']:.2f}×. The combined score is not a medical probability; multipliers are illustrative and not jointly validated.")
+
         else:
             st.metric("Uncalibrated FNA model score", f"{probability * 100:.2f}%")
             st.progress(float(probability))
