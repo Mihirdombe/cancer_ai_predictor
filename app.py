@@ -531,6 +531,10 @@ with detection_tab:
 
     detection_inputs = (profile, age, sex, family_history, breast_pain, nipple_changes, use_fna, tuple(patient.items()) if patient else ())
 
+    if st.session_state.get("detection_inputs") != detection_inputs:
+        st.session_state.pop("detection_result", None)
+        st.session_state.pop("detection_inputs", None)
+
     if st.button(
         "Run Detection",
         type="primary",
@@ -560,9 +564,9 @@ with detection_tab:
     # DETECTION RESULTS
     # --------------------------------------------------------
 
-    if not use_fna or ("detection_result" in st.session_state and st.session_state.get("detection_inputs") == detection_inputs):
+    if "detection_result" in st.session_state and st.session_state.get("detection_inputs") == detection_inputs:
 
-        result = clinical_only_score(age, sex, family_history, breast_pain, nipple_changes) if not use_fna else st.session_state["detection_result"]
+        result = st.session_state["detection_result"]
 
         probability = result[
             "probability"
