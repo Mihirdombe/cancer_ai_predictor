@@ -442,6 +442,40 @@ with detection_tab:
             key=f"nipple_{profile}"
         )
 
+    with st.expander("Specific clinical findings (research evidence)", expanded=True):
+        lump = st.checkbox("Breast lump", key=f"lump_{profile}")
+        discharge = st.checkbox("Nipple discharge", key=f"discharge_{profile}")
+        retraction = st.checkbox("Nipple retraction", key=f"retraction_{profile}")
+        st.caption("Published associations apply to women aged 40+ consulting UK primary care. They are not individual probabilities.")
+
+    st.subheader("Clinical evidence")
+    findings = []
+    if family_history == "Yes":
+        findings.append(("Family history", "Risk factor; magnitude depends on relatives and age"))
+    if breast_pain == "Yes":
+        findings.append(("Breast pain", "4.2 odds ratio (95% CI 3.0–6.0)"))
+    if nipple_changes == "Yes":
+        findings.append(("Nipple / skin changes", "Specify type; no single applicable odds ratio"))
+    if lump:
+        findings.append(("Breast lump", "110 odds ratio (95% CI 88–150)"))
+    if discharge:
+        findings.append(("Nipple discharge", "19 odds ratio (95% CI 8.6–41)"))
+    if retraction:
+        findings.append(("Nipple retraction", "26 odds ratio (95% CI 10–64)"))
+    st.metric("Reported clinical findings (count, not risk)", len(findings))
+    if findings:
+        st.table(pd.DataFrame(findings, columns=["Finding", "Published association / context"]))
+        if sex != "Female" or age < 40:
+            st.info("The symptom study does not cover this demographic.")
+        if breast_pain == "Yes" and sex == "Female" and age >= 40:
+            ppv = 0.17 if age < 50 else 0.8 if age < 60 else 1.2 if age < 70 else 2.8
+            st.metric("Published breast-pain PPV (age group)", f"{ppv:g}%")
+            st.caption("Historical UK primary-care estimate for this symptom, not a combined or personalized probability.")
+        st.caption("Associations are not multiplied: symptoms may be dependent and incidence is not diagnostic prevalence.")
+    else:
+        st.caption("No listed findings selected; this does not exclude cancer.")
+    st.markdown("[Clinical evidence: Walker et al. (2014)](https://pmc.ncbi.nlm.nih.gov/articles/PMC4240152/)")
+
     # --------------------------------------------------------
     # OPTIONAL FNA
     # --------------------------------------------------------
@@ -571,7 +605,7 @@ with detection_tab:
                 st.info("No matching incidence estimate in this reference dataset.")
             else:
                 st.metric("Population reference: annual breast cancer incidence", f"{probability * 100:.4f}%")
-                st.caption("Approximate one-year incidence for US women in the matching age group (SEER 2000–2023). Not the probability of currently having cancer or a personalized estimate. Symptoms and family history are not incorporated.")
+                st.caption("Approximate one-year incidence for US women in the matching age group (SEER 2000–2023). Not the probability of currently having cancer or a personalized estimate. Clinical findings are shown separately above; no validated combined diagnostic probability is available.")
                 st.markdown("[Source: SEER-based incidence study](https://pmc.ncbi.nlm.nih.gov/articles/PMC13379643/)")
         else:
             st.metric("Uncalibrated FNA model score", f"{probability * 100:.2f}%")
