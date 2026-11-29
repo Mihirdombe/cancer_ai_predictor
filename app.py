@@ -18,6 +18,7 @@ st.set_page_config(
 )
 
 st.title("Cancer Detection and Prognosis Projection System")
+st.warning("Research demonstration only. Not a screening, diagnosis, or treatment tool. Use synthetic or de-identified demonstration data only.")
 
 detection_tab, prognosis_tab = st.tabs(
     ["Cancer Detection", "Prognosis Projection"]
@@ -250,61 +251,9 @@ def patient_to_macrostate(patient):
 # CLINICAL CONTEXT
 # ============================================================
 
-def clinical_adjustment(
-    age,
-    family_history,
-    breast_pain,
-    nipple_changes
-):
-
-    value = 0.0
-
-    value += 0.02 * (age - 50)
-
-    if family_history == "Yes":
-        value += 0.45
-
-    if breast_pain == "Yes":
-        value += 0.05
-
-    if nipple_changes == "Yes":
-        value += 0.25
-
-    return value
-
-
-def clinical_only_score(
-    age,
-    family_history,
-    breast_pain,
-    nipple_changes
-):
-
-    adjustment = clinical_adjustment(
-        age,
-        family_history,
-        breast_pain,
-        nipple_changes
-    )
-
-    baseline = -3.0
-
-    final_log_odds = (
-        baseline
-        + adjustment
-    )
-
-    return {
-
-        "mode":
-            "clinical",
-
-        "probability":
-            sigmoid(final_log_odds),
-
-        "adjustment":
-            adjustment
-    }
+def clinical_only_score(age, family_history, breast_pain, nipple_changes):
+    # No validated clinical-only model or population prevalence is available.
+    return {"mode": "clinical", "probability": None}
 
 
 def detect_with_fna(
@@ -364,17 +313,8 @@ def detect_with_fna(
         - benign_log
     )
 
-    context = clinical_adjustment(
-        age,
-        family_history,
-        breast_pain,
-        nipple_changes
-    )
-
-    final_log_odds = (
-        fna_log_odds
-        + context
-    )
+    # Clinical inputs are collected but not used: their effects are untrained.
+    final_log_odds = fna_log_odds
 
     return {
 
@@ -394,7 +334,7 @@ def detect_with_fna(
             fna_log_odds,
 
         "clinical_adjustment":
-            context
+            0.0
     }
 
 
@@ -405,12 +345,13 @@ def detect_with_fna(
 with detection_tab:
 
     st.subheader("Patient Data")
+    st.caption("Breast FNA research model, not a blood test. Clinical context is recorded but not used in scoring.")
 
     profile = st.radio(
         "Example",
         [
-            "Higher-Risk Example",
-            "Lower-Risk Example"
+            "Lower-Risk Example",
+            "Higher-Risk Example"
         ],
         horizontal=True
     )
@@ -504,7 +445,7 @@ with detection_tab:
 
     use_fna = st.checkbox(
         "Include Fine-Needle Aspiration (FNA)",
-        value=True
+        value=False
     )
 
     patient = None
@@ -577,6 +518,8 @@ with detection_tab:
     # RUN DETECTION
     # --------------------------------------------------------
 
+    detection_inputs = (profile, age, sex, family_history, breast_pain, nipple_changes, use_fna, tuple(patient.items()) if patient else ())
+
     if st.button(
         "Run Detection",
         type="primary",
@@ -605,12 +548,13 @@ with detection_tab:
         st.session_state[
             "detection_result"
         ] = result
+        st.session_state["detection_inputs"] = detection_inputs
 
     # --------------------------------------------------------
     # DETECTION RESULTS
     # --------------------------------------------------------
 
-    if "detection_result" in st.session_state:
+    if "detection_result" in st.session_state and st.session_state.get("detection_inputs") == detection_inputs:
 
         result = st.session_state[
             "detection_result"
@@ -620,52 +564,14 @@ with detection_tab:
             "probability"
         ]
 
-        percent = probability * 100
-
-        if percent > 99.5:
-            text = ">99.5%"
-
-        elif percent < 0.5:
-            text = "<0.5%"
-
-        else:
-            text = f"{percent:.1f}%"
-
         st.divider()
 
         if result["mode"] == "clinical":
-
-            st.metric(
-                "Preliminary Risk Score",
-                text
-            )
-
-            st.progress(
-                float(probability)
-            )
-
+            st.info("No validated clinical-only probability is available. Age and symptoms alone cannot establish or exclude cancer.")
         else:
-
-            st.metric(
-                "Malignant-State Probability",
-                text
-            )
-
-            st.progress(
-                float(probability)
-            )
-
-            if probability >= 0.5:
-
-                st.error(
-                    "Malignant-like state"
-                )
-
-            else:
-
-                st.success(
-                    "Benign-like state"
-                )
+            st.metric("Uncalibrated FNA model score", f"{probability * 100:.2f}%")
+            st.progress(float(probability))
+            st.caption("Dataset-relative model output, not personal cancer probability. The training prior is the malignant fraction among sampled breast lesions, not general-population prevalence. The Gaussian model assumes conditional independence of the three macrostates.")
 
             # ----------------------------------------------
             # MACROSTATES
@@ -719,31 +625,8 @@ with detection_tab:
             # PERFORMANCE
             # ----------------------------------------------
 
-            st.subheader(
-                "Detection Performance"
-            )
-
-            p1, p2, p3, p4 = st.columns(4)
-
-            p1.metric(
-                "Accuracy",
-                "92.1%"
-            )
-
-            p2.metric(
-                "Sensitivity",
-                "88.2%"
-            )
-
-            p3.metric(
-                "Specificity",
-                "94.4%"
-            )
-
-            p4.metric(
-                "ROC-AUC",
-                "0.978"
-            )
+            st.subheader("Model Information")
+            st.caption("Performance has not been independently evaluated in this app. Previously hardcoded metrics have been removed.")
 
             r1, r2, r3 = st.columns(3)
 
@@ -1472,6 +1355,8 @@ def simulate_prognosis(
 # ============================================================
 
 with prognosis_tab:
+
+    st.warning("Illustrative simulation with assumed, unvalidated biological rates and fictional treatments. Outcome percentages are simulated frequencies, not patient prognosis or treatment recommendations.")
 
     st.subheader(
         "Tumor State"
